@@ -49,9 +49,9 @@
 
       <div class="cb-rules">
         <p><span class="cb-rule-n">1</span><span>每台接駁車的車身顏色代表一場演唱會，車頭貼著那張專輯的封面</span></p>
-        <p><span class="cb-rule-n">2</span><span>點一台車，車上坐錯車的歌迷會下車，走到下方的環狀道路等車；跟車身同色的歌迷會留在車上</span></p>
-        <p><span class="cb-rule-n">3</span><span>清空的車會開門，道路上同顏色的歌迷會自己走上車。坐滿後就從<strong>車頭</strong>開出停車場，車頭前面有車擋住就得等</span></p>
-        <p><span class="cb-rule-n">4</span><span>道路能站的人數有上限，歌迷下車會擠不下的車就不能點。每關可以「聽歌加座位」2 次：聽 15 秒林憶蓮的歌，道路就會加寬</span></p>
+        <p><span class="cb-rule-n">2</span><span>點車上坐錯車的歌迷，只有被點到的那一段同色歌迷會下車，先走到下方的轉盤上繞圈；其他人都不會動</span></p>
+        <p><span class="cb-rule-n">3</span><span>車上空出來的位子，轉盤上跟車身同顏色的歌迷會自己走過去坐。坐滿同色歌迷的車就從<strong>車頭</strong>開出停車場，車頭前面有車擋住就得等</span></p>
+        <p><span class="cb-rule-n">4</span><span>轉盤能站的人數有上限，客滿就會卡住。每關可以「聽歌加座位」2 次：聽 15 秒林憶蓮的歌，轉盤就會加大；用完又客滿就挑戰失敗</span></p>
       </div>
 
       <button class="btn-primary" id="cbContinueBtn" type="button">從第 1 關開始</button>
@@ -103,7 +103,7 @@
 
         <div class="cb-ask" id="cbStuck" hidden>
           <div class="cb-ask-card" role="dialog" aria-modal="true" aria-labelledby="cbStuckTitle">
-            <p class="cb-ask-title" id="cbStuckTitle">道路塞爆了！</p>
+            <p class="cb-ask-title" id="cbStuckTitle">轉盤客滿了！</p>
             <p class="cb-ask-text" id="cbStuckText"></p>
             <div class="cb-ask-actions">
               <button class="btn-primary" id="cbStuckBoost" type="button">🎧 聽歌加座位</button>
@@ -114,11 +114,11 @@
 
         <div class="cb-ask" id="cbListen" hidden>
           <div class="cb-ask-card cb-listen-card" role="dialog" aria-modal="true" aria-labelledby="cbListenTitle">
-            <p class="cb-ask-title" id="cbListenTitle">先聽一段歌，道路馬上加寬</p>
+            <p class="cb-ask-title" id="cbListenTitle">先聽一段歌，轉盤馬上加大</p>
             <img class="cb-listen-cover" id="cbListenCover" alt="">
             <p class="cb-listen-song" id="cbListenSong"></p>
             <p class="cb-listen-album" id="cbListenAlbum"></p>
-            <p class="cb-ask-text">聽完 15 秒，道路可以多站 <b id="cbListenAdd">4</b> 位歌迷</p>
+            <p class="cb-ask-text">聽完 15 秒，轉盤可以多站 <b id="cbListenAdd">4</b> 位歌迷</p>
             <div class="cb-ask-actions">
               <button class="btn-primary" id="cbListenDone" type="button" disabled>再聽 15 秒</button>
               <button class="btn-secondary" id="cbListenCancel" type="button">取消</button>

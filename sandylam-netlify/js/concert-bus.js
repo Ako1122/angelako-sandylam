@@ -30,8 +30,9 @@ var CBCore = (function () {
     var rows = cols + (i < 3 ? 0 : i < 13 ? 1 : 2) + (i % 3 === 2 ? 1 : 0);
     var k = i < 3 ? 3 : i < 8 ? 4 : i < 14 ? 5 : i < 21 ? 6 : i < 26 ? 7 : 8;
     var maxLen = i < 5 ? 3 : i < 16 ? 4 : 5;
-    var slack = Math.max(1, Math.round(5 - 4 * (i / (LEVELS - 1)))); // 道路比最佳解多留的位子
-    return { cols: cols, rows: rows, k: k, maxLen: maxLen, slack: slack };
+    // 轉盤容量：模擬「有想但不完美」的玩家，前面的關卡大多數人不用加座位就能過，後面約四成
+    var passRate = 0.9 - 0.5 * (i / (LEVELS - 1));
+    return { cols: cols, rows: rows, k: k, maxLen: maxLen, passRate: passRate };
   }
 
   /* 把停車場切成一台台巴士 */
@@ -109,10 +110,14 @@ var CBCore = (function () {
         b.foreign = b.seats.filter(function (c) { return c !== b.color; }).length;
         delete b.rows;
       });
-      var plan = solve(buses, p.k, [], Infinity, 260);
+      var blocks = buildBlocks(buses);
+      var L = { lv: lv, p: p, k: p.k, buses: buses, blocks: blocks };
+      var plan = solve(L, null, Infinity, 160);
       if (!plan) continue;
-      var cap = plan.peak + p.slack;
-      return { lv: lv, p: p, k: p.k, buses: buses, cap: cap, best: plan.peak, plan: plan.moves };
+      L.cap = Math.max(plan.peak + 2, typicalPeak(L, p.passRate, r));
+      L.best = plan.peak;
+      L.plan = plan.moves;
+      return L;
     }
     throw new Error("level gen failed " + lv);
   }
@@ -208,76 +213,115 @@ var CBCore = (function () {
     });
   }
 
-  /* ---- 狀態計算：已經點過（讓乘客下車）的巴士集合 → 道路上有幾人 ---- */
-  // supply[c]：已下車、顏色 c 的歌迷；demand[c]：已清空、顏色 c 的巴士空位
-  function newAcc(k) { return { s: new Array(k).fill(0), d: new Array(k).fill(0) }; }
-  function addBus(acc, b) {
-    for (var i = 0; i < b.seats.length; i++) {
-      var c = b.seats[i];
-      if (c !== b.color) acc.s[c]++;
-    }
-    acc.d[b.color] += b.foreign;
-  }
-  function roadOf(acc) {
-    var n = 0;
-    for (var c = 0; c < acc.s.length; c++) if (acc.s[c] > acc.d[c]) n += acc.s[c] - acc.d[c];
-    return n;
-  }
-  function roadAfter(acc, b) {
-    var n = 0;
-    for (var c = 0; c < acc.s.length; c++) {
-      var s = acc.s[c], d = acc.d[c];
-      if (c === b.color) d += b.foreign;
-      for (var i = 0; i < b.seats.length; i++) if (b.seats[i] === c && c !== b.color) s++;
-      if (s > d) n += s - d;
-    }
-    return n;
-  }
-  function accOf(buses, k, tapped) {
-    var acc = newAcc(k);
-    tapped.forEach(function (i) { addBus(acc, buses[i]); });
-    return acc;
+  /* ---- 坐錯車的歌迷：同一台車裡連在一起、同顏色的一段算一組 ---- */
+  function buildBlocks(buses) {
+    var blocks = [];
+    buses.forEach(function (b, bi) {
+      b.blockIds = [];
+      b.seatBlock = new Array(b.seats.length).fill(-1);
+      var cols = b.seats.length / 2, cur = null;
+      for (var j = 0; j < cols; j++) {
+        var c = b.seats[2 * j];
+        if (c === b.color) { cur = null; continue; }
+        if (!cur || cur.c !== c) {
+          cur = { id: blocks.length, bus: bi, c: c, seats: [] };
+          blocks.push(cur);
+          b.blockIds.push(cur.id);
+        }
+        cur.seats.push(2 * j, 2 * j + 1);
+        b.seatBlock[2 * j] = b.seatBlock[2 * j + 1] = cur.id;
+      }
+    });
+    blocks.forEach(function (k) { k.n = k.seats.length; });
+    return blocks;
   }
 
-  /* 光束搜尋：找一個讓道路人數峰值最低的點車順序 */
-  function solve(buses, k, tapped, cap, width) {
-    var n = buses.length;
-    var start = { done: new Array(n).fill(false), acc: accOf(buses, k, tapped), peak: 0, moves: [], road: 0 };
-    tapped.forEach(function (i) { start.done[i] = true; });
-    start.road = roadOf(start.acc);
-    start.peak = start.road;
+  /* ---- 道路人數：s[c] 已下車的 c 色歌迷，d[c] c 色車空出來的位子 ----
+     道路上的人 = Σ max(0, s[c] − d[c])（有位子的人會自己上車） */
+  function newAcc(k) { return { s: new Array(k).fill(0), d: new Array(k).fill(0), road: 0 }; }
+  function over(s, d) { return s > d ? s - d : 0; }
+  function deltaOf(acc, L, blk) {
+    var x = blk.c, b = L.buses[blk.bus].color, n = blk.n;
+    return over(acc.s[x] + n, acc.d[x]) - over(acc.s[x], acc.d[x]) +
+           over(acc.s[b], acc.d[b] + n) - over(acc.s[b], acc.d[b]);
+  }
+  function addBlock(acc, L, blk) {
+    acc.road += deltaOf(acc, L, blk);
+    acc.s[blk.c] += blk.n;
+    acc.d[L.buses[blk.bus].color] += blk.n;
+  }
+  function roadAfter(acc, L, blk) { return acc.road + deltaOf(acc, L, blk); }
+
+  function typicalPeak(L, passRate, r) {
+    var peaks = [];
+    for (var t = 0; t < 120; t++) {
+      var acc = newAcc(L.k), rem = L.blocks.map(function (b, i) { return i; }), peak = 0;
+      while (rem.length) {
+        var k = 0;
+        if (r() < 0.4) k = Math.floor(r() * rem.length);
+        else {
+          var best = 1e9;
+          for (var j = 0; j < rem.length; j++) {
+            var v = roadAfter(acc, L, L.blocks[rem[j]]) + r() * 3;
+            if (v < best) { best = v; k = j; }
+          }
+        }
+        var bi = rem.splice(k, 1)[0];
+        addBlock(acc, L, L.blocks[bi]);
+        if (acc.road > peak) peak = acc.road;
+      }
+      peaks.push(peak);
+    }
+    peaks.sort(function (a, b) { return a - b; });
+    return peaks[Math.min(peaks.length - 1, Math.floor(passRate * peaks.length))];
+  }
+
+  /* 光束搜尋：找一個讓道路人數峰值最低的點擊順序（done：已點過的組） */
+  function solve(L, done, cap, width) {
+    var n = L.blocks.length;
+    var zr = rng(9173), z1 = [], z2 = [];
+    for (var q = 0; q < n; q++) { z1.push((zr() * 4294967296) >>> 0); z2.push((zr() * 4294967296) >>> 0); }
+    var start = { done: new Uint8Array(n), acc: newAcc(L.k), peak: 0, h1: 0, h2: 0, parent: null, mv: -1 };
+    var left = n;
+    if (done) for (var i0 = 0; i0 < n; i0++) if (done[i0]) {
+      start.done[i0] = 1; addBlock(start.acc, L, L.blocks[i0]); left--;
+      start.h1 ^= z1[i0]; start.h2 ^= z2[i0];
+    }
+    start.peak = start.acc.road;
     var beam = [start];
-    var steps = n - tapped.length;
-    for (var s = 0; s < steps; s++) {
-      var next = [], seen = {};
+    for (var s = 0; s < left; s++) {
+      var next = [], seen = new Set();
       for (var bi = 0; bi < beam.length; bi++) {
         var st = beam[bi];
         for (var i = 0; i < n; i++) {
           if (st.done[i]) continue;
-          var rd = roadAfter(st.acc, buses[i]);
+          var rd = roadAfter(st.acc, L, L.blocks[i]);
           if (rd > cap) continue;
-          var key = st.done.map(function (d, j) { return d || j === i ? 1 : 0; }).join("");
-          if (seen[key]) continue;
-          seen[key] = 1;
-          next.push({ from: st, i: i, road: rd, peak: Math.max(st.peak, rd) });
+          var h1 = (st.h1 ^ z1[i]) >>> 0, h2 = (st.h2 ^ z2[i]) >>> 0;
+          var key = h1 + ":" + h2;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          next.push({ st: st, i: i, road: rd, peak: Math.max(st.peak, rd), h1: h1, h2: h2 });
         }
       }
       if (!next.length) return null;
       next.sort(function (a, b) { return a.peak - b.peak || a.road - b.road; });
-      next = next.slice(0, width);
+      if (next.length > width) next.length = width;
       beam = next.map(function (m) {
-        var acc = { s: m.from.acc.s.slice(), d: m.from.acc.d.slice() };
-        addBus(acc, buses[m.i]);
-        var done = m.from.done.slice(); done[m.i] = true;
-        return { done: done, acc: acc, peak: m.peak, road: m.road, moves: m.from.moves.concat([m.i]) };
+        var acc = { s: m.st.acc.s.slice(), d: m.st.acc.d.slice(), road: m.st.acc.road };
+        addBlock(acc, L, L.blocks[m.i]);
+        var dn = m.st.done.slice(); dn[m.i] = 1;
+        return { done: dn, acc: acc, peak: m.peak, h1: m.h1, h2: m.h2, parent: m.st, mv: m.i };
       });
     }
-    return { peak: beam[0].peak, moves: beam[0].moves };
+    var moves = [], node = beam[0];
+    while (node && node.mv >= 0) { moves.unshift(node.mv); node = node.parent; }
+    return { peak: beam[0].peak, moves: moves };
   }
 
   return {
     LEVELS: LEVELS, pathClear: pathClear, pathOf: pathOf, cellsOf: cellsOf, exitOrder: exitOrder, params: params, generate: generate, solve: solve,
-    newAcc: newAcc, addBus: addBus, roadOf: roadOf, roadAfter: roadAfter, accOf: accOf, rng: rng
+    newAcc: newAcc, addBlock: addBlock, roadAfter: roadAfter, buildBlocks: buildBlocks, rng: rng
   };
 })();
 if (typeof module !== "undefined" && module.exports) module.exports = CBCore;
@@ -375,15 +419,15 @@ if (typeof module !== "undefined" && module.exports) module.exports = CBCore;
         return {
           i: i, x: b.x, y: b.y, len: b.len, h: b.h, front: b.front, color: b.color,
           seats: b.seats.slice(), cur: b.seats.slice(), reserved: new Array(b.seats.length).fill(false),
-          foreign: b.foreign, state: "idle", t: 0, shake: 0
+          seatBlock: b.seatBlock, state: "park", t: 0, shake: 0
         };
       }),
-      agents: [], openOrder: [],
+      agents: [], done: new Uint8Array(L.blocks.length), overflow: false, overflowAt: 0,
       concerts: concertsFor(lv, L.k),
       busTotal: new Array(L.k).fill(0), busGone: new Array(L.k).fill(0),
       hints: HINTS, boosts: BOOSTS, usedHint: false, usedBoost: false,
       moves: 0, started: 0, elapsed: 0, ended: false, stuck: false,
-      hintBus: -1, hintUntil: 0
+      hintBlock: -1, hintUntil: 0
     };
     S.buses.forEach(function (b) { S.busTotal[b.color]++; });
     S.concerts.forEach(function (a) { if (a.cover) coverImg(a.cover); });
@@ -395,7 +439,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = CBCore;
     $("cbResult").hidden = true;
     $("cbStuck").hidden = true;
     $("cbListen").hidden = true;
-    setMsg("點一台接駁車，讓坐錯車的歌迷下車吧！");
+    setMsg("點車上坐錯車的歌迷，那一段同色的歌迷就會下車到轉盤");
     renderLegend();
     updateHud();
   }
@@ -462,85 +506,62 @@ if (typeof module !== "undefined" && module.exports) module.exports = CBCore;
   }
 
   /* ---------- 規則 ---------- */
-  function roadCount() {
+  // 轉盤上（已經站上去、還沒有位子可坐）的歌迷
+  function ringCount() {
     var n = 0;
-    S.agents.forEach(function (a) { if (!a.target) n++; });
+    S.agents.forEach(function (a) { if (a.state === "road" && !a.target) n++; });
     return n;
   }
-  function legalMoves() {
-    var out = [];
-    S.buses.forEach(function (b) {
-      if (b.state === "idle" && C.roadAfter(S.acc, b) <= S.cap) out.push(b.i);
-    });
-    return out;
-  }
-  function tappedList() {
-    return S.buses.filter(function (b) { return b.state !== "idle"; }).map(function (b) { return b.i; });
+  function queueCount() {
+    var n = 0;
+    S.agents.forEach(function (a) { if (a.state === "queue") n++; });
+    return n;
   }
 
-  function tapBus(b) {
-    if (S.ended || b.state !== "idle") return;
-    var need = C.roadAfter(S.acc, b);
-    if (need > S.cap) {
-      b.shake = 1;
-      beep(150, 0.18, "sawtooth", 0.05);
-      setMsg("道路擠不下了！這台車的歌迷下車後，路上會有 " + need + " 人（上限 " + S.cap + "）");
-      return;
-    }
+  // 點了某一格歌迷：只有那一段同色的歌迷下車，先走到下方轉盤
+  function tapBlock(b, id) {
+    if (S.ended || S.overflow || S.done[id]) return;
+    var blk = S.L.blocks[id];
     if (!S.started) S.started = performance.now();
     S.moves++;
-    C.addBus(S.acc, S.L.buses[b.i]);
-    b.state = "open";
-    S.openOrder.push(b);
-    if (S.hintBus === b.i) S.hintBus = -1;
-    var n = 0;
-    for (var i = 0; i < b.cur.length; i++) {
-      var c = b.cur[i];
-      if (c === b.color || c == null) continue;
-      var xy = seatXY(b, i);
-      b.cur[i] = null;
-      S.agents.push({ c: c, x: xy[0], y: xy[1], state: "wait", delay: n * 40, target: null, d: 0, home: b });
-      n++;
-    }
+    S.done[id] = 1;
+    C.addBlock(S.acc, S.L, blk);
+    if (S.hintBlock === id) S.hintBlock = -1;
+    blk.seats.forEach(function (idx, n) {
+      var xy = seatXY(b, idx);
+      var c = b.cur[idx];
+      b.cur[idx] = null;
+      S.agents.push({ c: c, x: xy[0], y: xy[1], state: "wait", delay: n * 45, target: null, d: 0, home: b, seat: idx });
+    });
     beep(660, 0.08, "triangle", 0.05);
     dispatch();
-    var full = b.cur.every(function (c) { return c === b.color; });
-    if (full) b.state = "full";
-    checkStuck();
     updateHud();
   }
 
-  // 讓路上（或剛下車）的歌迷坐上同色、已清空的接駁車
+  // 轉盤上的歌迷，看到自己那場演唱會的車有空位就走過去坐
   function dispatch() {
-    S.openOrder.forEach(function (b) {
-      if (b.state !== "open") return;
+    S.buses.forEach(function (b) {
+      if (b.state !== "park") return;
       for (var i = 0; i < b.cur.length; i++) {
         if (b.cur[i] != null || b.reserved[i]) continue;
+        if (S.agents.some(function (a) { return a.state === "wait" && a.home === b && a.seat === i; })) continue;
         var best = null, bd = 1e9;
         var sxy = seatXY(b, i);
         S.agents.forEach(function (a) {
-          if (a.target || a.c !== b.color) return;
+          if (a.target || a.c !== b.color || (a.state !== "road" && a.state !== "queue")) return;
           var dd = Math.hypot(a.x - sxy[0], a.y - sxy[1]);
           if (dd < bd) { bd = dd; best = a; }
         });
-        if (!best) break;
+        if (!best) continue;
         best.target = { b: b, i: i };
         b.reserved[i] = true;
-        if (best.state !== "wait") best.state = "toBus";
+        best.state = "toBus";
       }
     });
   }
 
-  function checkStuck() {
-    var idle = S.buses.some(function (b) { return b.state === "idle"; });
-    S.stuck = idle && legalMoves().length === 0;
-  }
-
   function seatFilled(b) {
-    if (b.cur.every(function (c) { return c === b.color; })) {
-      b.state = "full";
-      b.t = 0;
-    }
+    if (b.cur.every(function (c) { return c === b.color; })) b.state = "full";
   }
 
   function tryDepart() {
@@ -566,22 +587,38 @@ if (typeof module !== "undefined" && module.exports) module.exports = CBCore;
 
   /* ---------- 動畫更新 ---------- */
   var WALK = 0.30, RUN = 0.055;
+  function entryOf(a) {
+    var rg = roadGeom();
+    return [Math.max(rg.x1, Math.min(rg.x2, a.x)), rg.cy - rg.rad];
+  }
   function update(dt) {
     var rg = roadGeom();
     for (var i = S.agents.length - 1; i >= 0; i--) {
       var a = S.agents[i];
       if (a.state === "wait") {
         a.delay -= dt;
-        if (a.delay <= 0) a.state = a.target ? "toBus" : "toRoad";
+        if (a.delay <= 0) { a.state = "toRoad"; dispatch(); }
         continue;
       }
-      var tx, ty;
       if (a.state === "toRoad") {
-        tx = Math.max(rg.x1, Math.min(rg.x2, a.x)); ty = rg.cy - rg.rad;
-        if (step(a, tx, ty, WALK * dt)) { a.state = "road"; a.d = tx - rg.x1; }
+        var e = entryOf(a);
+        if (step(a, e[0], e[1], WALK * dt)) {
+          a.d = e[0] - rg.x1;
+          a.state = "road";
+          dispatch();
+          if (!a.target && ringCount() > S.cap && S.acc.road > S.cap) {
+            // 轉盤客滿：在入口排隊
+            a.state = "queue";
+            a.qx = e[0] + (Math.random() - 0.5) * 26;
+            a.qy = rg.cy - rg.rad - 16 - Math.random() * 12;
+            if (!S.overflow) { S.overflow = true; S.overflowAt = performance.now(); }
+          }
+        }
+      } else if (a.state === "queue") {
+        step(a, a.qx, a.qy, WALK * 0.5 * dt);
       } else if (a.state === "road") {
         a.d += RUN * dt;
-        var p = roadPoint(a.d); a.x = p[0]; a.y = p[1];
+        var pt = roadPoint(a.d); a.x = pt[0]; a.y = pt[1];
       } else if (a.state === "toBus") {
         var sxy = seatXY(a.target.b, a.target.i);
         if (step(a, sxy[0], sxy[1], WALK * dt)) {
@@ -594,6 +631,15 @@ if (typeof module !== "undefined" && module.exports) module.exports = CBCore;
         }
       }
     }
+    // 排隊的人，轉盤有空位就站上去
+    S.agents.forEach(function (a) {
+      if (a.state === "queue" && ringCount() < S.cap) {
+        a.state = "road"; a.d = Math.max(0, a.x - rg.x1);
+        dispatch();
+      }
+    });
+    if (queueCount() === 0) S.overflow = false;
+    else if (!S.overflow) { S.overflow = true; S.overflowAt = performance.now(); }
     tryDepart();
     S.buses.forEach(function (b) {
       if (b.shake > 0) b.shake = Math.max(0, b.shake - dt / 450);
@@ -603,16 +649,16 @@ if (typeof module !== "undefined" && module.exports) module.exports = CBCore;
       }
     });
     if (S.started && !S.ended) S.elapsed = (performance.now() - S.started) / 1000;
-    if (S.stuck && !S.ended && $("cbStuck").hidden && $("cbListen").hidden && settled()) showStuck();
+    if (S.overflow && !S.ended && $("cbStuck").hidden && $("cbListen").hidden &&
+        performance.now() - S.overflowAt > 700 && !S.agents.some(function (a) { return a.state === "wait" || a.state === "toRoad"; })) {
+      showStuck();
+    }
   }
   function step(a, tx, ty, d) {
     var dx = tx - a.x, dy = ty - a.y, L = Math.hypot(dx, dy);
     if (L <= d) { a.x = tx; a.y = ty; return true; }
     a.x += dx / L * d; a.y += dy / L * d;
     return false;
-  }
-  function settled() {
-    return S.agents.every(function (a) { return a.state === "road"; });
   }
 
   /* ---------- 繪圖 ---------- */
@@ -696,16 +742,17 @@ if (typeof module !== "undefined" && module.exports) module.exports = CBCore;
     var trayA = g.along - g.fz - g.bz - 4, trayC = g.cross - 8;
     var p0 = toXY(b, g, g.fz + 2, 4), p1 = toXY(b, g, g.fz + 2 + trayA, 4 + trayC);
     var tx = Math.min(p0[0], p1[0]), ty = Math.min(p0[1], p1[1]);
-    ctx.fillStyle = b.state === "idle" ? "rgba(255,253,247,.86)" : col.light;
+    ctx.fillStyle = "rgba(255,253,247,.88)";
     rr(tx, ty, Math.abs(p1[0] - p0[0]), Math.abs(p1[1] - p0[1]), 4); ctx.fill();
     var sr = seatR(b);
     for (var i = 0; i < b.cur.length; i++) {
       var xy = seatXY(b, i);
       if (b.cur[i] != null) drawFan(xy[0], xy[1], b.cur[i], sr);
       else {
-        // 還坐在位子上、等著下車的歌迷
-        ctx.fillStyle = "rgba(0,0,0,.08)";
-        ctx.beginPath(); ctx.arc(xy[0], xy[1], sr * 0.8, 0, 7); ctx.fill();
+        // 空位：用車身顏色淡淡標出，等同色歌迷來坐
+        ctx.fillStyle = col.light;
+        ctx.beginPath(); ctx.arc(xy[0], xy[1], sr * 0.85, 0, 7); ctx.fill();
+        ctx.strokeStyle = col.fill; ctx.lineWidth = 1; ctx.setLineDash([2, 2]); ctx.stroke(); ctx.setLineDash([]);
       }
     }
     // 滿座但前方被擋住
@@ -716,18 +763,21 @@ if (typeof module !== "undefined" && module.exports) module.exports = CBCore;
       rr(r.x + 1, r.y + 1, r.w - 2, r.h - 2, rad); ctx.stroke();
     }
     // 提示
-    if (S.hintBus === b.i && now < S.hintUntil) {
+    if (S.hintBlock >= 0 && now < S.hintUntil && S.L.blocks[S.hintBlock].bus === b.i) {
       var k = 0.5 + 0.5 * Math.sin(now / 160);
-      ctx.strokeStyle = "rgba(224,176,66," + (0.55 + 0.45 * k) + ")";
-      ctx.lineWidth = 3.5;
-      rr(r.x - 2, r.y - 2, r.w + 4, r.h + 4, rad + 2); ctx.stroke();
+      ctx.strokeStyle = "rgba(224,176,66," + (0.6 + 0.4 * k) + ")";
+      ctx.lineWidth = 3;
+      S.L.blocks[S.hintBlock].seats.forEach(function (idx) {
+        var xy = seatXY(b, idx);
+        ctx.beginPath(); ctx.arc(xy[0], xy[1], sr + 2.5, 0, 7); ctx.stroke();
+      });
     }
     ctx.restore();
   }
 
   function drawRoad(now) {
     var R = S.road, g = roadGeom();
-    var n = roadCount();
+    var n = ringCount(), qn = queueCount();
     // 外圈柏油
     ctx.fillStyle = "rgba(40,36,30,.14)";
     rr(R.x + 2, R.y + 4, R.w, R.h, R.h / 2); ctx.fill();
@@ -760,7 +810,13 @@ if (typeof module !== "undefined" && module.exports) module.exports = CBCore;
     ctx.fillStyle = "#8A8F98";
     ctx.font = '500 10px "Noto Sans TC", sans-serif';
     ctx.textAlign = "left"; ctx.textBaseline = "middle";
-    ctx.fillText("等車的歌迷", ix + 14, iy + ih / 2 + 1);
+    ctx.fillText("轉盤上的歌迷", ix + 14, iy + ih / 2 + 1);
+    if (qn) {
+      ctx.fillStyle = "#C8372D";
+      ctx.font = '700 11px "Noto Sans TC", sans-serif';
+      ctx.textAlign = "right";
+      ctx.fillText("+" + qn + " 擠不上去", ix + iw - 14, iy + ih / 2 + 1);
+    }
   }
 
   function draw(now) {
@@ -777,7 +833,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = CBCore;
     ctx.fillStyle = "#C9C1AF";
     ctx.font = '600 10px "Noto Sans TC", sans-serif';
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText("▼ 下車的歌迷到下方道路排隊 ▼", W / 2, S.by + S.bh + 17);
+    ctx.fillText("▼ 下車的歌迷先到轉盤，再去坐自己的車 ▼", W / 2, S.by + S.bh + 17);
     drawRoad(now);
     var leaving = [];
     S.buses.forEach(function (b) {
@@ -843,15 +899,13 @@ if (typeof module !== "undefined" && module.exports) module.exports = CBCore;
 
   function hint() {
     if (S.ended || S.hints <= 0) return;
-    var plan = C.solve(S.L.buses, S.k, tappedList(), S.cap, 120);
-    if (!plan || !plan.moves.length) {
-      setMsg("照現在的路況已經排不出去了…試試「聽歌加座位」或重新開始");
-      return;
-    }
+    if (S.overflow) return;
+    var plan = C.solve(S.L, S.done, S.cap, 120) || C.solve(S.L, S.done, Infinity, 80);
+    if (!plan || !plan.moves.length) return;
     S.hints--; S.usedHint = true;
-    S.hintBus = plan.moves[0];
+    S.hintBlock = plan.moves[0];
     S.hintUntil = performance.now() + 4000;
-    setMsg("試試看發光的那台接駁車");
+    setMsg("試試看發光的那幾位歌迷");
     updateHud();
   }
 
@@ -863,7 +917,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = CBCore;
     S.concerts.forEach(function (a) { a.songs.forEach(function (s) { if (s.preview) pool.push({ s: s, a: a }); }); });
     if (!pool.length) ALBUMS.forEach(function (a) { a.songs.forEach(function (s) { if (s.preview) pool.push({ s: s, a: a }); }); });
     var pick = pool[Math.floor(Math.random() * pool.length)];
-    var add = Math.max(3, Math.ceil(S.L.cap * 0.3));
+    var add = Math.max(4, Math.ceil(S.L.cap * 0.3));
     $("cbStuck").hidden = true;
     $("cbListen").hidden = false;
     setTimeout(function () { $("cbListen").querySelector(".cb-ask-card").scrollIntoView({ behavior: "smooth", block: "center" }); }, 30);
@@ -890,7 +944,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = CBCore;
       if (left > 0) { btn.textContent = "再聽 " + left + " 秒"; return; }
       clearInterval(listenTimer);
       btn.disabled = false;
-      btn.textContent = "🎉 道路加寬 +" + add;
+      btn.textContent = "🎉 轉盤加大 +" + add;
     }, 1000);
     btn.onclick = function () {
       clearInterval(listenTimer);
@@ -898,8 +952,8 @@ if (typeof module !== "undefined" && module.exports) module.exports = CBCore;
       $("cbListen").hidden = true;
       S.boosts--; S.usedBoost = true;
       S.cap += add;
-      checkStuck();
-      setMsg("道路加寬了！現在可以容納 " + S.cap + " 位歌迷");
+      S.overflow = false;
+      setMsg("轉盤加大了！現在可以站 " + S.cap + " 位歌迷");
       updateHud();
     };
     $("cbListenCancel").onclick = function () {
@@ -912,8 +966,9 @@ if (typeof module !== "undefined" && module.exports) module.exports = CBCore;
   function showStuck() {
     $("cbStuck").hidden = false;
     setTimeout(function () { $("cbStuck").querySelector(".cb-ask-card").scrollIntoView({ behavior: "smooth", block: "center" }); }, 30);
-    $("cbStuckText").textContent = "道路上已經有 " + roadCount() + " 位歌迷，每一台車的乘客下車都會擠不下。" +
-      (S.boosts > 0 ? "聽一段林憶蓮的歌，就能把道路加寬！" : "加座位的機會用完了，重新挑戰吧！");
+    $("cbStuckTitle").textContent = S.boosts > 0 ? "轉盤客滿了！" : "挑戰失敗";
+    $("cbStuckText").textContent = "轉盤已經站滿 " + S.cap + " 位歌迷，還有 " + queueCount() + " 位擠不上去。" +
+      (S.boosts > 0 ? "聽一段林憶蓮的歌，就能把轉盤加大！" : "加座位的機會用完了，重新挑戰吧！");
     $("cbStuckBoost").hidden = S.boosts <= 0;
     $("cbStuckBoost").textContent = "🎧 聽歌加座位（剩 " + S.boosts + " 次）";
   }
@@ -1035,18 +1090,29 @@ if (typeof module !== "undefined" && module.exports) module.exports = CBCore;
     ctx = canvas.getContext("2d");
     dpr = Math.min(3, window.devicePixelRatio || 1);
     canvas.addEventListener("pointerdown", function (e) {
-      if (!S) return;
+      if (!S || S.ended) return;
       var p = canvasPoint(e);
       for (var i = 0; i < S.buses.length; i++) {
         var b = S.buses[i];
         if (b.state === "gone" || b.state === "leaving") continue;
         var r = busRect(b);
-        if (p[0] >= r.x - 1 && p[0] <= r.x + r.w + 1 && p[1] >= r.y - 1 && p[1] <= r.y + r.h + 1) {
-          if (b.state === "idle") tapBus(b);
-          else if (b.state === "full") setMsg("這台車坐滿了，但車頭前面有車擋住，要等前方的車先開走");
-          else setMsg("這台車正在等同顏色的歌迷上車");
+        if (p[0] < r.x - 1 || p[0] > r.x + r.w + 1 || p[1] < r.y - 1 || p[1] > r.y + r.h + 1) continue;
+        if (S.overflow) { setMsg("轉盤客滿了，先讓歌迷上車或加大轉盤"); return; }
+        if (b.state === "full") { setMsg("這台車坐滿了，但車頭前面有車擋住，要等前方的車先開走"); return; }
+        // 找最接近的座位
+        var best = -1, bd = 1e9;
+        for (var s = 0; s < b.cur.length; s++) {
+          var xy = seatXY(b, s), dd = Math.hypot(xy[0] - p[0], xy[1] - p[1]);
+          if (dd < bd) { bd = dd; best = s; }
+        }
+        var id = b.seatBlock[best];
+        if (id < 0 || S.done[id] || b.cur[best] == null || b.cur[best] === b.color) {
+          b.shake = 0.5;
+          setMsg(b.cur[best] == null ? "這個位子在等 " + COLORS[b.color].name + "色的歌迷來坐" : "這些歌迷已經坐對車了");
           return;
         }
+        tapBlock(b, id);
+        return;
       }
     });
     $("cbContinueBtn").onclick = function () { play(+this.dataset.lv || 1); };
@@ -1087,9 +1153,9 @@ if (typeof module !== "undefined" && module.exports) module.exports = CBCore;
   if (/[?&]debug\b/.test(location.search)) {
     window.__cb = {
       state: function () { return S; },
-      tap: function (i) { tapBus(S.buses[i]); },
+      tap: function (id) { tapBlock(S.buses[S.L.blocks[id].bus], id); },
       speed: function (k) { speed = k; },
-      plan: function () { var p = C.solve(S.L.buses, S.k, tappedList(), S.cap, 120); return p && p.moves; }
+      plan: function () { var p = C.solve(S.L, S.done, S.cap, 120); return p && p.moves; }
     };
   }
 
