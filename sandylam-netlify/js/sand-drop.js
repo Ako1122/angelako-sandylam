@@ -21,6 +21,7 @@
   const TAKE_PER_TICK = 1;   // 每台車每次最多吸幾顆
   const TAKE_EVERY = 2;      // 每 2 步吸一次（每秒最多 30 顆）
   const MAX_REVERSE = 5;     // 每關可以丟回車庫的次數
+  const LISTEN_SEC = 15;     // 每次送回前要先聽幾秒林憶蓮的歌
   const MAX_HINT = 3;        // 每關可以用提示的次數
 
   function difficulty(i) {
@@ -494,7 +495,7 @@
 
   /* ---------- 開始關卡 ---------- */
   async function start(i) {
-    level = i; scrIntro.hidden = true; scrGame.hidden = false; $("sdResult").hidden = true; hideStuck();
+    level = i; scrIntro.hidden = true; scrGame.hidden = false; $("sdResult").hidden = true; hideStuck(); closeListen();
     state = "loading"; grid = null; setMsg("沙子堆疊中…");
     const df = difficulty(i);
     $("sdLevelLabel").textContent = "第 " + (i + 1) + " 關";
@@ -518,7 +519,7 @@
     L.q.seq.forEach((c, k) => lanes[k % LANES].push(Core.newCar(c.c, c.cap, k)));
     parts = []; flash = [];
     state = "play"; winT = 0; T0 = 0; ELAPSED = 0; MISS = 0; hintUntil = 0; hint = null;
-    nextK = 0; onTrack = true; REVERSE = 0; HINTS = 0; acc = 0; updateHintBtn(); updateReverseBtn(); hideStuck();
+    nextK = 0; onTrack = true; REVERSE = 0; HINTS = 0; acc = 0; updateHintBtn(); updateReverseBtn(); hideStuck(); closeListen();
     NCARS = L.q.seq.length; PAR = Math.round((L.q.steps || NCARS * 150) / TICK_HZ * 1.4) + 15;
     $("sdResult").hidden = true;
     setMsg("點纜車站最前面的纜車送上纜線，它經過時會吸走正下方最上面一顆同色的珠子！");
@@ -556,8 +557,8 @@
     state = manual ? "choose" : "stuck"; pauseAt = performance.now(); if (!manual) S_.err();
     $("sdStuckTitle").textContent = manual ? "選一台送回纜車站" : "動彈不得了！";
     $("sdStuckText").textContent = manual
-      ? `送回去的纜車會回到原本那排的最後面（送回剩 ${MAX_REVERSE - REVERSE} 次）`
-      : `纜線上 6 台纜車都繞了一整圈，一顆珠子都吸不到。選一台送回纜車站（送回剩 ${MAX_REVERSE - REVERSE} 次）`;
+      ? `送回去的纜車會回到原本那排的最後面。選好後要先聽 ${LISTEN_SEC} 秒林憶蓮的歌（送回剩 ${MAX_REVERSE - REVERSE} 次）`
+      : `纜線上 6 台纜車都繞了一整圈，一顆珠子都吸不到。選一台送回纜車站，聽 ${LISTEN_SEC} 秒林憶蓮的歌就能送回（送回剩 ${MAX_REVERSE - REVERSE} 次）`;
     $("sdStuckCancel").hidden = !manual;
     const wrap = $("sdStuckCars"); wrap.innerHTML = "";
     S.road.slice().sort((a, b) => b.p - a.p).concat(S.queue).filter(c => c.claimed < c.cap).forEach(car => {
@@ -565,12 +566,61 @@
       const c = document.createElement("canvas"); c.width = 132; c.height = 70; b.appendChild(c);
       const t = document.createElement("span"); t.textContent = Math.round(100 * car.claimed / car.cap) + "%"; b.appendChild(t);
       const cg = c.getContext("2d"); const keep = g; g = cg; drawCar(66, 68, car.c, car.claimed / car.cap, 0.92, { noGrip: true }); g = keep;
-      b.onclick = () => reverseCar(car);
+      b.onclick = () => askListen(car);
       wrap.appendChild(b);
     });
     $("sdStuck").hidden = false;
   }
   function hideStuck() { const el = $("sdStuck"); if (el) el.hidden = true; }
+
+  /* 送回纜車站之前，先聽一段林憶蓮的歌（優先挑這一關封面那張專輯的歌） */
+  let SONGS = null, listenAudio = null, listenTimer = 0;
+  fetch("data/songs.json").then(r => r.json()).then(s => { SONGS = s; }).catch(() => {});
+  function songForLevel() {
+    if (!SONGS) return null;
+    const cover = IMAGES[level];
+    let pool = SONGS.filter(s => s.cover === cover && s.preview_url);
+    if (!pool.length) pool = SONGS.filter(s => s.preview_url);
+    return pool[Math.floor(Math.random() * pool.length)] || null;
+  }
+  function stopListen() {
+    clearInterval(listenTimer);
+    if (listenAudio) { try { listenAudio.pause(); } catch (e) {} listenAudio = null; }
+  }
+  function closeListen() {
+    stopListen();
+    const el = $("sdListen"); if (el) el.hidden = true;
+  }
+  function askListen(car) {
+    if (REVERSE >= MAX_REVERSE) return;
+    hideStuck();
+    const song = songForLevel();
+    $("sdListenCover").src = song ? song.cover : IMAGES[level];
+    $("sdListenSong").textContent = song ? `〈${song.title}〉` : "";
+    $("sdListenAlbum").textContent = song ? `《${song.album}》` : "";
+    const btn = $("sdListenDone");
+    let left = LISTEN_SEC;
+    btn.disabled = true; btn.textContent = `再聽 ${left} 秒`;
+    stopListen();
+    if (song) {
+      try { listenAudio = new Audio(song.preview_url); const pr = listenAudio.play(); if (pr && pr.catch) pr.catch(() => {}); } catch (e) {}
+    }
+    listenTimer = setInterval(() => {
+      // 歌還在載入、還沒真的開始播，就先不倒數
+      if (listenAudio && !listenAudio.paused && listenAudio.currentTime <= 0 && !listenAudio.error) return;
+      left--;
+      if (left > 0) { btn.textContent = `再聽 ${left} 秒`; return; }
+      clearInterval(listenTimer);
+      btn.disabled = false; btn.textContent = "🚡 送回纜車站";
+    }, 1000);
+    btn.onclick = () => { closeListen(); reverseCar(car); };
+    $("sdListenCancel").onclick = () => {
+      // 回到選車畫面（暫停的時間照樣不算）
+      closeListen();
+      const keep = pauseAt; showStuck(state === "choose"); pauseAt = keep;
+    };
+    $("sdListen").hidden = false;
+  }
   function updateReverseBtn() {
     const b = $("sdReverseBtn"), n = MAX_REVERSE - REVERSE;
     b.textContent = n > 0 ? `🚡 送回纜車站（剩 ${n} 次）` : "🚡 送回次數已用完";
@@ -622,7 +672,7 @@
     tapLane(Math.min(LANES - 1, Math.floor(x / (W / LANES))), y < LANE_Y + 4 ? 0 : 1 + Math.floor((y - LANE_Y - 4) / LANE_GAP));
   });
   $("sdRestartBtn").onclick = () => { if (L && L.q) reset(); };
-  $("sdBackBtn").onclick = showIntro;
+  $("sdBackBtn").onclick = () => { closeListen(); showIntro(); };
   $("sdNextBtn").onclick = () => start((level + 1) % IMAGES.length);
   $("sdRetryBtn").onclick = () => { if (L && L.q) reset(); };
   const mu = $("sdMuteBtn"); const setMu = () => { mu.textContent = MUTE ? "🔇" : "🔊"; mu.setAttribute("aria-label", MUTE ? "開啟音效" : "關閉音效"); }; setMu();

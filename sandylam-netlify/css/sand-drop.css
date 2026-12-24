@@ -135,3 +135,10 @@
 .sd-stuck-car canvas{ width:66px; height:35px; display:block; }
 .sd-stuck-cancel{ margin-top:12px; width:100%; padding:10px; border-radius:6px; }
 .sd-stuck-cancel[hidden]{ display:none; }
+
+/* 送回前先聽歌 */
+.sd-listen-card{ max-width:310px; }
+.sd-listen-cover{ width:112px; height:112px; object-fit:cover; border-radius:8px; margin:8px auto 10px; display:block; box-shadow:0 6px 18px rgba(32,30,31,.25); }
+.sd-listen-song{ font:700 16px "Noto Serif TC",serif; color:var(--ink); margin:0; }
+.sd-listen-album{ font:500 13px "Noto Sans TC",sans-serif; color:var(--slate); margin:2px 0 10px; }
+.sd-ask-actions button:disabled{ opacity:.55; cursor:wait; }
