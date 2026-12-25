@@ -51,7 +51,7 @@
         <p><span class="sd-rule-n">1</span>點纜車站每排最前面的纜車，把它送上圖畫上方的纜線，纜車會從左往右走</p>
         <p><span class="sd-rule-n">2</span>纜車經過時，正下方圖畫最上面那顆珠子只要是同顏色，就會被吸走，車廂由下往上被填滿</p>
         <p><span class="sd-rule-n">3</span>裝滿的纜車會離開畫面；沒裝滿的會繞回左邊再走一次。纜線上最多 6 台纜車</p>
-        <p><span class="sd-rule-n">4</span>可以隨時按「送回纜車站」選一台纜車送回去（每關 5 次）；纜線上 6 台纜車都繞一整圈還吸不到珠子時也會自動跳出。次數用完又動彈不得就挑戰失敗</p>
+        <p><span class="sd-rule-n">4</span>可以隨時按「送回纜車站」選一台纜車送回去，每次要先聽 15 秒林憶蓮的歌（每關 5 次）；纜線上 6 台纜車都繞一整圈還吸不到珠子時也會自動跳出。次數用完又動彈不得就挑戰失敗</p>
       </div>
 
       <button class="btn-primary" id="sdContinueBtn" type="button">從第 1 關開始</button>
@@ -90,6 +90,19 @@
             <p class="sd-ask-text" id="sdStuckText"></p>
             <div class="sd-stuck-cars" id="sdStuckCars"></div>
             <button class="btn-secondary sd-stuck-cancel" id="sdStuckCancel" type="button" hidden>取消</button>
+          </div>
+        </div>
+        <div class="sd-ask" id="sdListen" hidden>
+          <div class="sd-ask-card sd-listen-card" role="dialog" aria-modal="true" aria-labelledby="sdListenTitle">
+            <p class="sd-ask-title" id="sdListenTitle">先聽一段歌，再送回纜車站</p>
+            <img class="sd-listen-cover" id="sdListenCover" alt="">
+            <p class="sd-listen-song" id="sdListenSong"></p>
+            <p class="sd-listen-album" id="sdListenAlbum"></p>
+            <p class="sd-ask-text">聽完 15 秒，這台纜車就能送回纜車站</p>
+            <div class="sd-ask-actions">
+              <button class="btn-primary" id="sdListenDone" type="button" disabled>再聽 15 秒</button>
+              <button class="btn-secondary" id="sdListenCancel" type="button">換一台</button>
+            </div>
           </div>
         </div>
       </div>
