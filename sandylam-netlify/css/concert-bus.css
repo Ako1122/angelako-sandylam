@@ -1,0 +1,197 @@
+/* ===== 演唱會接駁車 ===== */
+
+/* 選關畫面 */
+.cb-intro-inner{ padding:0 1rem 3rem; }
+.cb-rules{
+  text-align:left;
+  background:var(--paper-dim);
+  border-left:3px solid var(--steel);
+  padding:14px 18px;
+  margin:0 0 28px;
+  border-radius:0 8px 8px 0;
+}
+.cb-rules p{ margin:4px 0; font:500 14px "Noto Sans TC",sans-serif; color:#46403f; line-height:1.7; display:flex; gap:10px; align-items:baseline; }
+.cb-rule-n{
+  flex:0 0 20px; height:20px; border-radius:50%;
+  background:var(--steel); color:var(--paper);
+  font:700 11px "Noto Sans TC",sans-serif;
+  display:inline-flex; align-items:center; justify-content:center;
+  transform:translateY(-1px);
+}
+
+.cb-picker-wrap{ margin-top:2.5rem; }
+.selection-title{ font:700 15px "Noto Sans TC",sans-serif; color:var(--ink); margin-bottom:.35rem; }
+.cb-progress-text{ font:500 13px "Noto Sans TC",sans-serif; color:var(--slate); margin:0 0 .75rem; }
+.cb-levels{
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(58px,1fr));
+  gap:8px;
+  padding:10px;
+  background:rgba(112,128,144,.05);
+  border-radius:10px;
+}
+.cb-level{
+  position:relative;
+  aspect-ratio:1/1;
+  padding:0;
+  border:2px solid rgba(32,30,31,.1);
+  border-radius:10px;
+  background:#fff;
+  cursor:pointer;
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px;
+  transition:transform .15s ease, border-color .15s ease, box-shadow .15s ease;
+}
+.cb-level:hover{ transform:translateY(-2px); border-color:var(--steel); box-shadow:0 4px 12px rgba(32,30,31,.12); }
+.cb-level-no{ font:700 17px "Noto Serif TC",serif; color:var(--ink); line-height:1; }
+.cb-level-stars{ font-size:10px; letter-spacing:1px; color:var(--gold); line-height:1; min-height:10px; }
+.cb-level.cleared{ background:var(--steel-deep); border-color:var(--steel-deep); }
+.cb-level.cleared .cb-level-no{ color:var(--paper); }
+.cb-level.cleared .cb-level-stars{ color:#F2D58A; }
+
+.cb-submit{ margin-top:0; }
+.cb-my-record{ font:500 14px "Noto Sans TC",sans-serif; color:var(--ink); margin:0 0 .75rem; }
+
+/* 遊戲畫面 */
+.cb-game-inner{ max-width:440px; margin:0 auto; padding:0 1rem 3rem; text-align:center; }
+.cb-head{ display:flex; align-items:center; justify-content:space-between; gap:.5rem; margin-bottom:.75rem; }
+.cb-back{
+  background:none; border:none; padding:.4rem 0; cursor:pointer;
+  font:600 14px "Noto Sans TC",sans-serif; color:var(--slate);
+}
+.cb-back:hover{ color:var(--ink); }
+.cb-title{ display:flex; flex-direction:column; align-items:center; line-height:1.3; }
+.cb-level-label{ font:700 1.25rem "Noto Serif TC",serif; color:var(--ink); }
+.cb-diff{ font:600 12px "Noto Sans TC",sans-serif; color:var(--gold); letter-spacing:.04em; }
+.cb-icon-btn{
+  width:36px; height:36px; border-radius:50%;
+  border:1.5px solid rgba(32,30,31,.15); background:#fff;
+  font-size:15px; cursor:pointer; transition:border-color .2s;
+}
+.cb-icon-btn:hover{ border-color:var(--steel); }
+
+.cb-status{
+  display:flex; justify-content:space-between; align-items:center;
+  margin-bottom:.6rem; padding:.45rem .75rem;
+  background:rgba(112,128,144,.08); border-radius:8px;
+  font:600 13px "Noto Sans TC",sans-serif; color:var(--ink);
+}
+.cb-status span:nth-child(2){ color:var(--gold); }
+.cb-status span:nth-child(3){ color:var(--slate); }
+
+/* 今晚的演唱會（顏色 ↔ 專輯） */
+.cb-legend{ display:flex; flex-wrap:wrap; gap:6px; justify-content:center; margin-bottom:.6rem; }
+.cb-chip{
+  display:flex; align-items:center; gap:5px;
+  max-width:48%;
+  padding:3px 8px 3px 3px;
+  background:#fff;
+  border:2px solid var(--c);
+  border-radius:20px;
+  font:600 11px "Noto Sans TC",sans-serif; color:var(--ink);
+  transition:opacity .3s;
+}
+.cb-chip img{ width:22px; height:22px; border-radius:50%; object-fit:cover; flex-shrink:0; box-shadow:0 0 0 2px var(--c); }
+.cb-chip-name{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+.cb-chip-cnt{ flex-shrink:0; padding:0 5px; border-radius:8px; background:var(--c); color:#fff; text-shadow:0 0 2px var(--cd); }
+.cb-chip.done{ opacity:.45; }
+.cb-chip.done .cb-chip-cnt::after{ content:" ✓"; }
+
+.cb-board{
+  position:relative;
+  background:var(--paper);
+  border:1.5px solid rgba(32,30,31,.1);
+  border-radius:14px;
+  overflow:hidden;
+  box-shadow:0 6px 24px rgba(32,30,31,.08);
+  line-height:0;
+}
+#cbCanvas{ width:100%; height:auto; display:block; touch-action:manipulation; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+
+.cb-toast{
+  position:absolute; left:10px; right:10px; top:60%;
+  padding:9px 12px;
+  background:rgba(32,30,31,.86); color:#fff;
+  border-radius:10px;
+  font:600 13px/1.5 "Noto Sans TC",sans-serif;
+  pointer-events:none;
+  z-index:4;
+}
+.cb-toast[hidden]{ display:none; }
+.cb-toast.show{ animation:cbToast 2.6s ease forwards; }
+@keyframes cbToast{
+  0%{ opacity:0; transform:translateY(-8px); }
+  10%,80%{ opacity:1; transform:none; }
+  100%{ opacity:0; }
+}
+
+.cb-msg{ min-height:22px; margin:.7rem 0 .4rem; font:500 14px "Noto Sans TC",sans-serif; color:var(--steel-deep); }
+.cb-actions{ display:flex; gap:8px; justify-content:center; flex-wrap:wrap; }
+.cb-actions .btn-secondary{ padding:10px 16px; border-radius:6px; border-color:rgba(32,30,31,.35); }
+.cb-actions .btn-secondary:disabled{ opacity:.45; cursor:not-allowed; }
+
+.cb-result{ margin-top:1.25rem; }
+.cb-result .eyebrow{ margin-bottom:6px; }
+.cb-result-title{ font-size:1.5rem; margin-bottom:.25rem; }
+.cb-result-stars{ font-size:34px; letter-spacing:4px; color:#D9D2C3; margin:.25rem 0 .5rem; }
+.cb-result-stars .on{ color:var(--gold); }
+.cb-result .result-detail{ font:500 14px "Noto Sans TC",sans-serif; color:var(--ink); line-height:1.7; margin:0; }
+.cb-result .champion-actions{ margin-top:18px; }
+.cb-result [hidden]{ display:none; }
+
+/* 對話框 */
+.cb-ask{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(32,30,31,.38); padding:20px; line-height:1.5; z-index:5; }
+.cb-ask[hidden]{ display:none; }
+.cb-ask-card{ background:var(--paper); border-radius:12px; padding:20px 18px 18px; width:100%; max-width:310px; box-shadow:0 12px 32px rgba(32,30,31,.25); text-align:center; }
+.cb-ask-title{ font:700 1.1rem "Noto Serif TC",serif; color:var(--ink); margin:0 0 6px; }
+.cb-ask-text{ font:500 14px "Noto Sans TC",sans-serif; color:#46403f; margin:0 0 16px; }
+.cb-ask-actions{ display:flex; gap:10px; justify-content:center; }
+.cb-ask-actions button{ flex:1; padding:11px 10px; border-radius:6px; font-size:.9rem; }
+.cb-ask-actions [hidden]{ display:none; }
+.cb-ask-actions button:disabled{ opacity:.55; cursor:wait; }
+.cb-listen-cover{ width:120px; height:120px; object-fit:cover; border-radius:8px; margin:8px auto 10px; display:block; box-shadow:0 6px 18px rgba(32,30,31,.25); animation:cbSpin 0s; }
+.cb-listen-song{ font:700 16px "Noto Serif TC",serif; color:var(--ink); margin:0; }
+.cb-listen-album{ font:500 13px "Noto Sans TC",sans-serif; color:var(--slate); margin:2px 0 10px; }
+
+@media (max-width:480px){
+  .cb-levels{ grid-template-columns:repeat(auto-fill,minmax(50px,1fr)); gap:6px; }
+  .cb-status{ font-size:12px; }
+  .cb-actions .btn-secondary{ padding:9px 11px; font-size:.82rem; }
+}
+
+/* 排行榜（與其他遊戲相同樣式） */
+.result-big{font:700 48px "Noto Serif TC",serif;color:#708090;margin:.5rem 0}
+.result-detail{font:500 16px "Noto Sans TC",sans-serif;color:#201E1F}
+
+/* 提交成績表單 */
+.submit-score-wrap{margin:1.5rem 0;padding:1.25rem;background:#fff;border-radius:10px;border:1.5px solid rgba(32,30,31,.1)}
+.submit-title{font:700 15px "Noto Sans TC",sans-serif;color:#201E1F;margin-bottom:.75rem}
+.submit-form{display:flex;gap:.5rem;align-items:center;justify-content:center}
+.submit-form input{flex:1;max-width:200px;padding:.6rem .75rem;border:1.5px solid rgba(32,30,31,.2);border-radius:8px;font:500 14px "Noto Sans TC",sans-serif;outline:none;transition:border-color .2s}
+.submit-form input:focus{border-color:#708090}
+.score-submitted{font:600 14px "Noto Sans TC",sans-serif;color:#2d8a4e;margin-top:1rem}
+
+/* 排行榜 */
+.leaderboard-section{margin-top:2.5rem;text-align:center}
+.leaderboard-title{font:700 18px "Noto Serif TC",serif;color:#201E1F;margin-bottom:1rem}
+.leaderboard-grid{display:grid;grid-template-columns:1fr;gap:1.5rem;text-align:center}
+.leaderboard-col{min-width:0}
+.lb-col-title{font:700 14px "Noto Serif TC",serif;color:#708090;margin-bottom:.75rem}
+
+.leaderboard-card{background:#fff;border-radius:10px;border:1.5px solid rgba(32,30,31,.1);overflow:hidden}
+.leaderboard-table{width:100%;border-collapse:collapse;font:400 13px "Noto Sans TC",sans-serif;color:#201E1F}
+.leaderboard-table thead{background:rgba(112,128,144,.06)}
+.leaderboard-table th{font-weight:600;padding:.5rem .4rem;text-align:center;font-size:12px;color:#5C6B73}
+.leaderboard-table td{padding:.4rem .3rem;text-align:center;border-top:1px solid rgba(32,30,31,.06)}
+.leaderboard-table tbody tr:hover{background:rgba(112,128,144,.04)}
+.rank-col{font-weight:700;color:#708090}
+.name-col{font-weight:600;text-align:left;padding-left:.5rem}
+.langs-col{font-size:11px;color:#5C6B73}
+
+.leaderboard-loading{font:500 14px "Noto Sans TC",sans-serif;color:#5C6B73;padding:1.5rem 0}
+.leaderboard-empty{font:500 14px "Noto Sans TC",sans-serif;color:#5C6B73;padding:1.5rem 0}
+
+@media(max-width:480px){
+  .leaderboard-table{font-size:11px}
+  .leaderboard-table th,.leaderboard-table td{padding:.35rem .2rem}
+}
+

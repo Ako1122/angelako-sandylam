@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>演唱會接駁車 — 林憶蓮</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/concert-bus.css">
+</head>
+<body>
+
+<div class="nav-wrap">
+<header class="site-header">
+  <button class="menu-toggle" id="menuToggle" type="button" aria-expanded="false" aria-controls="siteNav">
+    <span>MENU</span><span class="chevron">▾</span>
+  </button>
+  <div class="brand">
+    <span class="brand-disc" aria-hidden="true"></span>
+    <span class="brand-name">林憶蓮鐵粉挑戰賽</span>
+  </div>
+</header>
+<nav class="site-nav" id="siteNav">
+  <a href="index.html" class="nav-link">首頁</a>
+  <a href="sandylam-islands.html" class="nav-link">專輯島</a>
+  <a href="tournament.html" class="nav-link">冠軍賽</a>
+  <a href="guess.html" class="nav-link">猜歌挑戰</a>
+  <a href="guess-album.html" class="nav-link">猜專輯</a>
+  <a href="guess-cover-version-song.html" class="nav-link">猜翻唱歌名</a>
+  <a href="guess-cover-version-album.html" class="nav-link">猜翻唱專輯</a>
+  <a href="memory-match.html" class="nav-link">記憶翻牌</a>
+  <a href="audio-memory-match.html" class="nav-link">盲猜配對</a>
+  <a href="match3.html" class="nav-link">封面消消樂</a>
+  <a href="mahjong.html" class="nav-link">封面連連看</a>
+  <a href="catch-cover.html" class="nav-link">接住封面</a>
+  <a href="sand-drop.html" class="nav-link">沙畫消消樂</a>
+</nav>
+</div>
+
+  <!-- 選關 -->
+  <section id="cb-intro" class="screen">
+    <div class="champion-inner cb-intro-inner">
+      <p class="eyebrow">Concert Shuttle</p>
+      <h2>演唱會接駁車</h2>
+      <p class="intro-desc">
+        今晚好幾場林憶蓮演唱會同時開唱，可是歌迷全都上錯車了！幫每一位歌迷換到自己那場演唱會的接駁車，讓大家準時入場。
+      </p>
+
+      <div class="cb-rules">
+        <p><span class="cb-rule-n">1</span><span>每台接駁車的車身顏色代表一場演唱會，車頭貼著那張專輯的封面</span></p>
+        <p><span class="cb-rule-n">2</span><span>點車上坐錯車的歌迷，只有被點到的那一段同色歌迷會下車，先走到下方的轉盤上繞圈；其他人都不會動</span></p>
+        <p><span class="cb-rule-n">3</span><span>車上空出來的位子，轉盤上跟車身同顏色的歌迷會自己走過去坐。坐滿同色歌迷的車就從<strong>車頭</strong>開出停車場，車頭前面有車擋住就得等</span></p>
+        <p><span class="cb-rule-n">4</span><span>轉盤能站的人數有上限，客滿就會卡住。每關可以「聽歌加座位」2 次：聽 15 秒林憶蓮的歌，轉盤就會加大；用完又客滿就挑戰失敗</span></p>
+      </div>
+
+      <button class="btn-primary" id="cbContinueBtn" type="button">從第 1 關開始</button>
+
+      <div class="cb-picker-wrap">
+        <p class="selection-title">選擇關卡</p>
+        <p class="cb-progress-text" id="cbProgressText"></p>
+        <div class="cb-levels" id="cbLevels"></div>
+      </div>
+
+      <div class="leaderboard-section">
+        <h3 class="leaderboard-title">🏆 接駁車排行榜</h3>
+        <div class="submit-score-wrap cb-submit">
+          <p class="cb-my-record" id="cbMyRecord"></p>
+          <div class="submit-form">
+            <input type="text" id="cbPlayerName" placeholder="輸入你的暱稱" maxlength="20">
+            <button class="btn-primary" id="cbSubmitBtn" type="button">提交成績</button>
+          </div>
+          <p id="cbSubmitted" class="score-submitted" hidden>✓ 成績已提交！</p>
+        </div>
+        <div id="cbLeaderboard"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 遊戲進行中 -->
+  <section id="cb-game" class="screen" hidden>
+    <div class="cb-game-inner">
+      <div class="cb-head">
+        <button class="cb-back" id="cbBackBtn" type="button">← 選關</button>
+        <div class="cb-title">
+          <span class="cb-level-label" id="cbLevelLabel">第 1 關</span>
+          <span class="cb-diff" id="cbDiff"></span>
+        </div>
+        <button class="cb-icon-btn" id="cbMuteBtn" type="button" aria-label="音效開關">🔊</button>
+      </div>
+
+      <div class="cb-status">
+        <span id="cbBusLeft">🚌 剩 0 台</span>
+        <span id="cbTime">⏱ 0:00</span>
+        <span id="cbMoves">點車 0 次</span>
+      </div>
+
+      <div class="cb-legend" id="cbLegend"></div>
+
+      <div class="cb-board">
+        <canvas id="cbCanvas" aria-label="演唱會接駁車遊戲畫面"></canvas>
+        <div class="cb-toast" id="cbToast" hidden></div>
+
+        <div class="cb-ask" id="cbStuck" hidden>
+          <div class="cb-ask-card" role="dialog" aria-modal="true" aria-labelledby="cbStuckTitle">
+            <p class="cb-ask-title" id="cbStuckTitle">轉盤客滿了！</p>
+            <p class="cb-ask-text" id="cbStuckText"></p>
+            <div class="cb-ask-actions">
+              <button class="btn-primary" id="cbStuckBoost" type="button">🎧 聽歌加座位</button>
+              <button class="btn-secondary" id="cbStuckRetry" type="button">重新開始</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="cb-ask" id="cbListen" hidden>
+          <div class="cb-ask-card cb-listen-card" role="dialog" aria-modal="true" aria-labelledby="cbListenTitle">
+            <p class="cb-ask-title" id="cbListenTitle">先聽一段歌，轉盤馬上加大</p>
+            <img class="cb-listen-cover" id="cbListenCover" alt="">
+            <p class="cb-listen-song" id="cbListenSong"></p>
+            <p class="cb-listen-album" id="cbListenAlbum"></p>
+            <p class="cb-ask-text">聽完 15 秒，轉盤可以多站 <b id="cbListenAdd">4</b> 位歌迷</p>
+            <div class="cb-ask-actions">
+              <button class="btn-primary" id="cbListenDone" type="button" disabled>再聽 15 秒</button>
+              <button class="btn-secondary" id="cbListenCancel" type="button">取消</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="cb-msg" id="cbMsg"></p>
+
+      <div class="cb-actions">
+        <button class="btn-secondary" id="cbHintBtn" type="button">💡 提示</button>
+        <button class="btn-secondary" id="cbBoostBtn" type="button">🎧 聽歌加座位</button>
+        <button class="btn-secondary" id="cbRestartBtn" type="button">重新開始</button>
+      </div>
+
+      <div class="guess-result-card cb-result" id="cbResult" hidden>
+        <p class="eyebrow">Clear</p>
+        <h3 class="cb-result-title" id="cbResultTitle">全員準時入場！</h3>
+        <p class="cb-result-stars" id="cbResultStars"></p>
+        <p class="result-detail" id="cbResultDetail"></p>
+        <div class="champion-actions">
+          <button class="btn-secondary" id="cbRetryBtn" type="button">再玩一次</button>
+          <button class="btn-primary" id="cbNextBtn" type="button">下一關 →</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <script src="js/nav-toggle.js" defer></script>
+  <script src="js/concert-bus.js"></script>
+</body>
+</html>
